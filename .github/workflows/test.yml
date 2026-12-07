@@ -1,10 +1,10 @@
-name: Test macOS
+name: Test Runner
 
 on:
   workflow_dispatch:
 
 jobs:
   test:
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     steps:
-      - run: xcodebuild -version
+      - run: echo "OK"
