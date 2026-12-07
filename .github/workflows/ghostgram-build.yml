@@ -1,0 +1,74 @@
+
+name: Build Ghostgram IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          df -h
+
+      - name: Configure
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open("build-system/appstore-configuration.json") as f:
+              config = json.load(f)
+
+          config["api_id"] = os.environ["API_ID"]
+          config["api_hash"] = os.environ["API_HASH"]
+
+          with open("build-system/ghostgram-configuration.json", "w") as f:
+              json.dump(config, f, indent=4)
+          PY
+
+      - name: Prepare build
+        run: |
+          bash build-system/GGXcodeConfig.sh
+          GG_PATCHES_ONLY=1 bash build-system/GGBuild.sh
+
+      - name: Build IPA
+        run: |
+          mkdir -p build-output/ipa
+
+          python3 build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --cacheDir "$HOME/telegram-bazel-cache" \
+            build \
+            --configurationPath build-system/ghostgram-configuration.json \
+            --codesigningInformationPath build-system/fake-codesigning \
+            --configuration=release_arm64 \
+            --buildNumber="${{ github.run_number }}" \
+            --outputBuildArtifactsPath build-output/ipa
+
+          mv build-output/ipa/Telegram.ipa \
+             build-output/ipa/Ghostgram.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghostgram-IPA
+          path: build-output/ipa/Ghostgram.ipa
+          compression-level: 0
+          if-no-files-found: error
